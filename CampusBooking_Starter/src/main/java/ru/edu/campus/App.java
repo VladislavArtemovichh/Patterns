@@ -1,6 +1,8 @@
 package ru.edu.campus;
 
 import ru.edu.campus.data.DemoData;
+import ru.edu.campus.event.BookingJournal;
+import ru.edu.campus.event.BookingNotifications;
 import ru.edu.campus.external.LegacyTimetableApi;
 import ru.edu.campus.external.ModernTimetableApi;
 import ru.edu.campus.model.BookingRequest;
@@ -13,6 +15,7 @@ import ru.edu.campus.timetable.Timetable;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 public final class App {
     public static void main(String[] args) {
@@ -22,7 +25,9 @@ public final class App {
             case "modern" -> new ModernTimetableAdapter(new ModernTimetableApi());
             default -> throw new IllegalArgumentException("Expected legacy or modern: " + source);
         };
-        BookingService bookingService = new BookingService(DemoData.rooms(), timetable);
+        BookingService bookingService = new BookingService(DemoData.rooms(), timetable, List.of(
+            new BookingJournal(System.out), new BookingNotifications(System.out)
+        ));
         ReceiptFormatter formatter = new ReceiptFormatter();
         LocalDate day = LocalDate.of(2026, 12, 1);
 
@@ -40,5 +45,6 @@ public final class App {
         var hybrid = bookingService.book(new BookingRequest(
             EventType.HYBRID, 25, day, LocalTime.of(9, 30), LocalTime.of(10, 0), "Hybrid organizer"));
         System.out.println(formatter.format(hybrid));
+        bookingService.cancel(hybrid.id());
     }
 }
