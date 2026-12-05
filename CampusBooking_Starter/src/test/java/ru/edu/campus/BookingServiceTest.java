@@ -7,11 +7,14 @@ import ru.edu.campus.external.LegacyTimetableApi;
 import ru.edu.campus.model.Booking;
 import ru.edu.campus.model.BookingRequest;
 import ru.edu.campus.model.EventType;
+import ru.edu.campus.model.Room;
+import ru.edu.campus.model.RoomType;
 import ru.edu.campus.service.BookingService;
 import ru.edu.campus.service.ReceiptFormatter;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -77,5 +80,35 @@ class BookingServiceTest {
     void receiptIsSimpleAndDeterministic() {
         Booking booking = service.book(request(EventType.LECTURE, 25, "11:00", "12:00"));
         assertEquals("Booking #1 | Room A101 | 11:00-12:00", new ReceiptFormatter().format(booking));
+    }
+
+    @Test
+    void hybridSelectsSmallestSuitableFreeRoom() {
+        var booking = service.book(request(EventType.HYBRID, 25, "11:00", "12:00"));
+
+        assertEquals("A101", booking.room().id());
+    }
+
+    @Test
+    void hybridSelectsNextSuitableRoomWhenSmallestIsBusy() {
+        var booking = service.book(request(EventType.HYBRID, 25, "09:30", "10:00"));
+
+        assertEquals("E201", booking.room().id());
+    }
+
+    @Test
+    void hybridRejectsRoomsWithoutRequiredSpaceOrEquipmentAndComputerLabs() {
+        var rooms = List.of(
+            new Room("TOO_SMALL", RoomType.LECTURE_HALL, 19, true, true),
+            new Room("COMPUTER_LAB", RoomType.COMPUTER_LAB, 20, true, true),
+            new Room("NO_PROJECTOR", RoomType.LECTURE_HALL, 20, false, true),
+            new Room("NO_VIDEO", RoomType.LECTURE_HALL, 20, true, false),
+            new Room("EXACT_FIT", RoomType.SEMINAR_ROOM, 20, true, true)
+        );
+        var customService = new BookingService(rooms, new LegacyTimetableApi());
+
+        var booking = customService.book(request(EventType.HYBRID, 20, "11:00", "12:00"));
+
+        assertEquals("EXACT_FIT", booking.room().id());
     }
 }
