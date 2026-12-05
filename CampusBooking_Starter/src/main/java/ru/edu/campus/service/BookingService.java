@@ -4,22 +4,27 @@ import ru.edu.campus.external.LegacyTimetableApi;
 import ru.edu.campus.model.Booking;
 import ru.edu.campus.model.BookingRequest;
 import ru.edu.campus.model.Room;
+import ru.edu.campus.timetable.LegacyTimetableAdapter;
+import ru.edu.campus.timetable.Timetable;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 
 public final class BookingService {
     private final List<Room> rooms;
-    private final LegacyTimetableApi legacyApi;
+    private final Timetable timetable;
     private final List<Booking> bookings = new ArrayList<>();
     private long nextId = 1;
 
     public BookingService(List<Room> rooms, LegacyTimetableApi legacyApi) {
+        this(rooms, new LegacyTimetableAdapter(legacyApi));
+    }
+
+    public BookingService(List<Room> rooms, Timetable timetable) {
         this.rooms = List.copyOf(rooms);
-        this.legacyApi = legacyApi;
+        this.timetable = timetable;
     }
 
     public Booking book(BookingRequest request) {
@@ -56,15 +61,9 @@ public final class BookingService {
     }
 
     private boolean isFree(Room room, BookingRequest request) {
-        // Legacy vendor returns text, but the service knows its format and parses it here.
-        Map<String, String> occupied = legacyApi.loadBusyHours(request.date().toString());
-        String text = occupied.getOrDefault(room.id(), "");
-        if (!text.isBlank()) {
-            for (String interval : text.split(";")) {
-                String[] parts = interval.trim().split("-");
-                LocalTime start = LocalTime.parse(parts[0]);
-                LocalTime end = LocalTime.parse(parts[1]);
-                if (overlap(request.start(), request.end(), start, end)) return false;
+        for (Timetable.BusyInterval interval : timetable.busyIntervals(room.id(), request.date())) {
+            if (overlap(request.start(), request.end(), interval.start(), interval.end())) {
+                return false;
             }
         }
         for (Booking current : bookings) {
