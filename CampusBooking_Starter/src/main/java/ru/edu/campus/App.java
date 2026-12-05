@@ -25,5 +25,9 @@ public final class App {
         System.out.println(formatter.format(lecture));
         System.out.println(formatter.format(exam));
         System.out.println(formatter.format(lab));
+
+        var hybrid = bookingService.book(new BookingRequest(
+            EventType.HYBRID, 25, day, LocalTime.of(9, 30), LocalTime.of(10, 0), "Hybrid organizer"));
+        System.out.println(formatter.format(hybrid));
     }
 }
