@@ -3,9 +3,7 @@ package ru.edu.campus.service;
 import ru.edu.campus.external.LegacyTimetableApi;
 import ru.edu.campus.model.Booking;
 import ru.edu.campus.model.BookingRequest;
-import ru.edu.campus.model.EventType;
 import ru.edu.campus.model.Room;
-import ru.edu.campus.model.RoomType;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -13,11 +11,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Deliberately monolithic starter implementation.
- * It behaves correctly for the existing scenarios, but changing requirements is painful.
- * Students should diagnose the responsibilities themselves.
- */
 public final class BookingService {
     private final List<Room> rooms;
     private final LegacyTimetableApi legacyApi;
@@ -30,23 +23,12 @@ public final class BookingService {
     }
 
     public Booking book(BookingRequest request) {
+        RoomSelectionPolicy policy = RoomSelectionPolicies.forType(request.type());
         List<Room> candidates = new ArrayList<>();
         for (Room room : rooms) {
-            boolean suitable;
-            if (request.type() == EventType.LECTURE) {
-                suitable = room.type() == RoomType.LECTURE_HALL
-                    && room.projector() && room.capacity() >= request.attendees();
-            } else if (request.type() == EventType.EXAM) {
-                suitable = room.type() == RoomType.LECTURE_HALL
-                    && room.capacity() >= request.attendees() * 2L;
-            } else if (request.type() == EventType.LAB) {
-                suitable = room.type() == RoomType.COMPUTER_LAB
-                    && room.capacity() >= request.attendees();
-            } else {
-                throw new UnsupportedOperationException("Event type not supported: " + request.type());
+            if (policy.isSuitable(room, request) && isFree(room, request)) {
+                candidates.add(room);
             }
-
-            if (suitable && isFree(room, request)) candidates.add(room);
         }
         candidates.sort(Comparator.comparingInt(Room::capacity));
         if (candidates.isEmpty()) throw new IllegalStateException("No suitable room available");
