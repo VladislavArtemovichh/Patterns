@@ -1,5 +1,7 @@
 package ru.edu.campus.service;
 
+import ru.edu.campus.event.BookingEvent;
+import ru.edu.campus.event.BookingNotifications;
 import ru.edu.campus.external.LegacyTimetableApi;
 import ru.edu.campus.model.Booking;
 import ru.edu.campus.model.BookingRequest;
@@ -11,10 +13,14 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
 public final class BookingService {
+    private static final System.Logger LOGGER = System.getLogger(BookingService.class.getName());
+
     private final List<Room> rooms;
     private final Timetable timetable;
+    private final List<Consumer<BookingEvent>> subscribers;
     private final List<Booking> bookings = new ArrayList<>();
     private long nextId = 1;
 
@@ -23,8 +29,14 @@ public final class BookingService {
     }
 
     public BookingService(List<Room> rooms, Timetable timetable) {
+        this(rooms, timetable, List.of(new BookingNotifications(System.out)));
+    }
+
+    public BookingService(List<Room> rooms, Timetable timetable,
+                          List<Consumer<BookingEvent>> subscribers) {
         this.rooms = List.copyOf(rooms);
         this.timetable = timetable;
+        this.subscribers = List.copyOf(subscribers);
     }
 
     public Booking book(BookingRequest request) {
@@ -40,8 +52,7 @@ public final class BookingService {
 
         Booking booking = new Booking(nextId++, candidates.get(0), request);
         bookings.add(booking);
-        System.out.println("[notification] Confirmed " + booking.id()
-            + " for " + request.organizer());
+        publish(new BookingEvent(BookingEvent.Type.CREATED, booking));
         return booking;
     }
 
@@ -49,7 +60,7 @@ public final class BookingService {
         for (int i = 0; i < bookings.size(); i++) {
             if (bookings.get(i).id() == bookingId) {
                 Booking removed = bookings.remove(i);
-                System.out.println("[notification] Cancelled " + removed.id());
+                publish(new BookingEvent(BookingEvent.Type.CANCELLED, removed));
                 return true;
             }
         }
@@ -58,6 +69,17 @@ public final class BookingService {
 
     public List<Booking> allBookings() {
         return List.copyOf(bookings);
+    }
+
+    private void publish(BookingEvent event) {
+        for (Consumer<BookingEvent> subscriber : subscribers) {
+            try {
+                subscriber.accept(event);
+            } catch (RuntimeException failure) {
+                LOGGER.log(System.Logger.Level.WARNING,
+                    "Booking subscriber failed for " + event.type() + " #" + event.booking().id(), failure);
+            }
+        }
     }
 
     private boolean isFree(Room room, BookingRequest request) {
